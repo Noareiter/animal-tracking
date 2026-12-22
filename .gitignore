@@ -1,0 +1,12 @@
+node_modules/
+dist/
+data/
+*.xlsx
+*.xlsm
+*.db
+*.sqlite
+.env*
+backups/
+__pycache__/
+*.pyc
+.vite/

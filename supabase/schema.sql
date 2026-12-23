@@ -165,6 +165,39 @@ exception
   when undefined_object then null;   -- no realtime on this database
 end $$;
 
+-- ---------------------------------------------------------------- read-only backup
+
+-- The daily backup runs unattended, so it cannot sign in by e-mail. It holds a
+-- backup token instead. The token can only read (through backup_dump below);
+-- it cannot change anything. Only the token's SHA-256 hash is stored here.
+create table if not exists public.backup_tokens (
+  hash       text primary key,
+  note       text,
+  created_at timestamptz not null default now()
+);
+alter table public.backup_tokens enable row level security;   -- no policies: unreachable through the API
+revoke all on public.backup_tokens from anon, authenticated;
+
+create or replace function public.backup_dump(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public
+as $$
+begin
+  if p_token is null or not exists (
+    select 1 from public.backup_tokens where hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex')
+  ) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'taken_at', now(),
+    'records', (select coalesce(jsonb_agg(jsonb_build_object('tbl', r.tbl, 'data', r.data) order by r.tbl, r.id), '[]'::jsonb) from public.records r),
+    'changelog', (select coalesce(jsonb_agg(jsonb_build_object('id', 'L' || c.n, 'at', c.at, 'user', c.by_user, 'table', c.tbl,
+                    'row_id', c.row_id, 'op', c.op, 'changes', c.changes) order by c.n), '[]'::jsonb) from public.changelog c)
+  );
+end;
+$$;
+revoke all on function public.backup_dump(text) from public;
+grant execute on function public.backup_dump(text) to anon, authenticated;
+
 -- ---------------------------------------------------------------- after running this
 -- Add yourself, then the others, so that someone is allowed in:
 --   insert into public.members (email, name) values ('you@example.com', 'your name');

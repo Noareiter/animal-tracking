@@ -2,17 +2,22 @@
 
 Web app that replaces `animals_tracking.xlsx`. The spec is in [docs/SPEC.md](docs/SPEC.md).
 
+## Where it runs
+
+The site is published at https://noareiter.github.io/animal-tracking/ and is
+rebuilt automatically on every push to `main`. The data lives in a Supabase
+project; sign-in is by e-mail link, and only addresses on the `members` table
+can see or change anything (see `supabase/schema.sql`).
+
 ## Run it on this computer
 
 ```
 npm install
-npm run dev
+npm run dev          # this computer's copy of the site, shared database
+npm run dev:local    # works on data/db.json instead (no sign-in, nothing shared)
 ```
 
 Then open http://localhost:5173.
-
-For now the data lives in `data/db.json` on this computer only. The hosted
-database and login come later.
 
 ## Data and git
 
@@ -53,8 +58,9 @@ python -I backup/export_backup.py "<backup folder>"
 
 Writes `animals_backup_latest.xlsx` (overwritten each run) and a dated copy
 under `history/` (the newest 30 are kept). One sheet per table, values only.
-Not scheduled yet: Windows Task Scheduler will run it daily once the backup
-folder is chosen.
+With no arguments it reads `data/backup_config.json` (folder, and a read-only
+backup token for the shared database) and appends to `data/backup_log.txt`;
+that is what the daily Windows scheduled task runs.
 
 ## Excel exports
 
@@ -64,5 +70,5 @@ backup. The builders are in `src/lib/excel.ts` and are covered by tests.
 
 ## Not built yet
 
-Loading a backup back, settings screens (lists, check
-templates, protocols), login and the hosted database.
+Loading a backup back, settings screens (lists, check templates, protocols),
+a change-history screen.

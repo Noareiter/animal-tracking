@@ -52,7 +52,9 @@ function localDb(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // the published site lives under /animal-tracking/ on GitHub Pages
+  base: command === 'build' ? '/animal-tracking/' : '/',
   plugins: [react(), localDb()],
   server: { port: 5173, watch: { ignored: ['**/data/**'] } },
-});
+}));

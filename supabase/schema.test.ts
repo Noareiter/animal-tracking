@@ -79,6 +79,20 @@ describe('schema.sql', () => {
     await expect(pg.exec(`insert into public.members (email) values ('stranger@elsewhere.test')`)).rejects.toThrow(/permission denied/);
   });
 
+  it('the backup token reads everything, writes nothing, and a wrong token gets nothing', async () => {
+    await pg.exec('reset role');
+    await pg.exec(`insert into public.backup_tokens (hash) values (encode(sha256(convert_to('good-token', 'UTF8')), 'hex'))`);
+    await as(null);
+    const r = await pg.query<{ d: any }>(`select public.backup_dump('good-token') as d`);
+    expect(r.rows[0].d.records.some((x: any) => x.tbl === 'animals')).toBe(true);
+    expect(r.rows[0].d.changelog.length).toBeGreaterThan(0);
+    expect(r.rows[0].d.changelog[0]).toHaveProperty('user');
+    await expect(pg.query(`select public.backup_dump('bad-token')`)).rejects.toThrow(/not allowed/);
+    await expect(pg.query(`select * from public.backup_tokens`)).rejects.toThrow(/permission denied/);
+    await as('member@lab.test');
+    await expect(pg.query(`select * from public.backup_tokens`)).rejects.toThrow(/permission denied/);
+  });
+
   it('someone who is not signed in gets nothing at all', async () => {
     await as(null);
     await expect(pg.query('select * from public.records')).rejects.toThrow(/permission denied/);

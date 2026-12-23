@@ -14,6 +14,7 @@ Usage:  python -I backup/export_backup.py <backup folder> [path to db.json]
 import datetime as dt
 import json
 import sys
+import urllib.error
 from pathlib import Path
 
 import xlsxwriter
@@ -54,6 +55,27 @@ COMPUTED = {"animals": ["age_weeks", "surgery_date", "last_weight", "last_weight
 
 def load_db(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def load_cloud(cfg):
+    """Read everything from the shared database with the read-only backup token."""
+    import urllib.request
+    req = urllib.request.Request(
+        cfg["url"].rstrip("/") + "/rest/v1/rpc/backup_dump",
+        data=json.dumps({"p_token": cfg["token"]}).encode("utf-8"),
+        headers={"apikey": cfg["key"], "Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            dump = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"shared database answered {e.code}: {e.read().decode('utf-8', 'replace')[:200]}") from None
+    db = {"changelog": dump["changelog"]}
+    for rec in dump["records"]:
+        db.setdefault(rec["tbl"], []).append(rec["data"])
+    db.get("sessions", []).sort(key=lambda s: (str(s.get("animal_id")), s.get("seq") or 0))
+    return db
 
 
 def parse_date(v):
@@ -148,11 +170,12 @@ def write_workbook(db, path):
     return counts
 
 
-def main(folder, db_path="data/db.json"):
+def main(folder, db_path="data/db.json", db=None):
     folder = Path(folder)
     hist = folder / "history"
     hist.mkdir(parents=True, exist_ok=True)
-    db = load_db(db_path)
+    if db is None:
+        db = load_db(db_path)
     if not db.get("animals"):
         sys.exit("STOPPED: no animals in the data. Nothing was written, older backups are untouched.")
     dated = hist / f"animals_backup_{dt.date.today():%Y-%m-%d}.xlsx"
@@ -174,8 +197,14 @@ def scheduled():
     stamp = dt.datetime.now().isoformat(timespec="seconds")
     try:
         cfg = json.loads((root / "data" / "backup_config.json").read_text(encoding="utf-8"))
-        main(cfg["folder"], root / "data" / "db.json")
-        line = f"{stamp} ok\n"
+        if cfg.get("token"):
+            # Shared database is the source of truth. If it cannot be reached the run
+            # fails loudly; it never falls back to the stale file on this computer.
+            main(cfg["folder"], db=load_cloud(cfg))
+            line = f"{stamp} ok (shared database)\n"
+        else:
+            main(cfg["folder"], root / "data" / "db.json")
+            line = f"{stamp} ok (local file)\n"
     except BaseException as e:  # SystemExit included: the log must say why nothing was written
         line = f"{stamp} FAILED: {e}\n"
     with log.open("a", encoding="utf-8") as f:

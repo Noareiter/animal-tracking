@@ -8,7 +8,7 @@ import { Row, isAlive } from '../lib/ops';
 import { useStore } from '../store';
 
 export default function Export() {
-  const { db } = useStore();
+  const { db, fullDb } = useStore();
   const now = today();
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
@@ -152,7 +152,7 @@ export default function Export() {
           <span className="spacer" />
           <button className="primary" disabled={!!busy} onClick={run('backup', async () => {
             const name = `animals_backup_${now}.xlsx`;
-            await saveWorkbook(buildBackup(await loadExcel(), db), name);
+            await saveWorkbook(buildBackup(await loadExcel(), await fullDb()), name);
             return name;
           })}>{busy === 'backup' ? 'Working…' : 'Export full backup'}</button>
         </div>

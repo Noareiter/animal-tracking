@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:local": "vite --mode local",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "import": "python -I importer/import_legacy.py data/animals_tracking.xlsx data"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "react": "^19.3.1",

@@ -162,7 +162,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    // 'local': sign out this device only. The default signs the person out everywhere,
+    // which would force every other device to ask for a new e-mail.
+    await supabase.auth.signOut({ scope: 'local' });
     setDb(null);
   }, []);
 

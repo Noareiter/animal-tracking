@@ -152,3 +152,9 @@ body { padding-bottom: env(safe-area-inset-bottom); }
   header.top nav a { white-space: nowrap; }
   input, select, textarea { font-size: 16px; } /* stops iPhone from zooming in on every field */
 }
+
+input.food { width: 64px; padding: 2px 5px; text-align: right; }
+.cagefood { margin: 8px 0 0; padding-top: 6px; border-top: 1px solid var(--line); }
+.cards { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.card .row { flex-wrap: nowrap; }
+.card .row .pill { overflow: hidden; text-overflow: ellipsis; }

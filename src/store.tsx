@@ -184,14 +184,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const remembered = (k: string) => {
+  try {
+    return localStorage.getItem(k) ?? '';
+  } catch {
+    return '';
+  }
+};
+const remember = (k: string, v: string) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* private mode */
+  }
+};
+
+/**
+ * Two ways in. A password, for every day (the browser or phone can save it).
+ * A code by e-mail, for the first time on a device or when the password is
+ * forgotten; the password is then set from inside the site.
+ * Either way the device stays signed in until someone presses Sign out.
+ */
 function SignIn({ problem }: { problem: string | null }) {
-  const [mail, setMail] = useState('');
+  const [mail, setMail] = useState(() => remembered('last_email'));
+  const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
+  const [mode, setMode] = useState<'password' | 'code'>(() => (remembered('has_password') ? 'password' : 'code'));
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'checking'>('idle');
   const [err, setErr] = useState<string | null>(problem ?? (linkError ? `That sign-in link did not work (${linkError}). Ask for a new one.` : null));
   const address = mail.trim().toLowerCase();
+  const validMail = () => {
+    if (/^\S+@\S+\.\S+$/.test(address)) return true;
+    setErr('Type your full e-mail address.');
+    return false;
+  };
+  const withPassword = async () => {
+    if (!validMail()) return;
+    if (!password) return setErr('Type your password, or get a code by e-mail instead.');
+    setState('checking');
+    setErr(null);
+    const { error } = await supabase.auth.signInWithPassword({ email: address, password });
+    if (error) {
+      setErr(`That did not work (${error.message}). If you have not set a password yet, get a code by e-mail.`);
+      setState('idle');
+    } else {
+      remember('last_email', address);
+      remember('has_password', '1');
+    }
+  };
   const send = async () => {
-    if (!/^\S+@\S+\.\S+$/.test(address)) return setErr('Type your full e-mail address.');
+    if (!validMail()) return;
     setState('sending');
     setErr(null);
     const { error } = await supabase.auth.signInWithOtp({ email: address, options: { emailRedirectTo: location.origin + location.pathname } });
@@ -199,6 +241,7 @@ function SignIn({ problem }: { problem: string | null }) {
       setErr(error.message);
       setState('idle');
     } else {
+      remember('last_email', address);
       setCode('');
       setState('sent');
     }
@@ -217,11 +260,12 @@ function SignIn({ problem }: { problem: string | null }) {
     }
     // on success the sign-in listener takes over and this screen goes away
   };
+  const waitingForCode = mode === 'code' && (state === 'sent' || state === 'checking');
   return (
     <div className="page" style={{ maxWidth: 460, marginTop: '12vh' }}>
       <div className="panel">
         <h1>Animal tracking</h1>
-        {state === 'sent' || state === 'checking' ? (
+        {waitingForCode ? (
           <>
             <p><b>Check your e-mail.</b> A message was sent to {address}.</p>
             <p>Type the code from it here:</p>
@@ -232,20 +276,82 @@ function SignIn({ problem }: { problem: string | null }) {
             </div>
             <p className="muted">Or open the link in the message, on this device and in this browser. Both work once and expire after a while. Nothing arrived? Look in spam, then try again.</p>
             <div className="row">
-              <button onClick={() => setState('idle')}>Use another address</button>
+              <button onClick={() => setState('idle')}>Back</button>
               <button onClick={send}>Send again</button>
             </div>
           </>
+        ) : mode === 'password' ? (
+          <form onSubmit={(e) => { e.preventDefault(); withPassword(); }}>
+            <div className="form" style={{ gridTemplateColumns: '1fr' }}>
+              <label className="f">E-mail<input type="email" name="email" autoComplete="username" value={mail} onChange={(e) => setMail(e.target.value)} /></label>
+              <label className="f">Password<input type="password" name="password" autoComplete="current-password" value={password} autoFocus={!!mail} onChange={(e) => setPassword(e.target.value)} /></label>
+            </div>
+            <div className="row" style={{ marginTop: 12 }}>
+              <button type="button" onClick={() => { setMode('code'); setErr(null); }}>First time here, or forgot it? Get a code by e-mail</button>
+              <span className="spacer" />
+              <button className="primary" type="submit" disabled={state === 'checking'}>{state === 'checking' ? 'Signing in…' : 'Sign in'}</button>
+            </div>
+          </form>
         ) : (
           <>
-            <p>Sign in with your e-mail. You get a code, no password.</p>
+            <p>Type your e-mail and you get a code. Once inside you can set a password for next time.</p>
             <div className="row">
               <input type="email" autoComplete="email" placeholder="you@example.com" value={mail} autoFocus style={{ flex: 1 }} onChange={(e) => setMail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
               <button className="primary" disabled={state === 'sending'} onClick={send}>{state === 'sending' ? 'Sending…' : 'Send code'}</button>
             </div>
+            <p style={{ marginBottom: 0 }}><button onClick={() => { setMode('password'); setErr(null); }}>I have a password</button></p>
           </>
         )}
         {err && <p className="error">{err}</p>}
+        <p className="muted" style={{ marginBottom: 0 }}>This device stays signed in until you press Sign out.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Set or change the password of the signed-in person. Typed by them only; the site never shows or stores it. */
+export function SetPassword({ onClose }: { onClose: () => void }) {
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'done'>('idle');
+  const [err, setErr] = useState<string | null>(null);
+  const save = async () => {
+    if (a.length < 8) return setErr('Use at least 8 characters.');
+    if (a !== b) return setErr('The two passwords are not the same.');
+    setState('saving');
+    setErr(null);
+    const { error } = await supabase.auth.updateUser({ password: a });
+    if (error) {
+      setErr(error.message);
+      setState('idle');
+    } else {
+      remember('has_password', '1');
+      setState('done');
+    }
+  };
+  return (
+    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal" style={{ width: 420 }} role="dialog" aria-label="Password">
+        <h2>Password</h2>
+        {state === 'done' ? (
+          <>
+            <p><b>Saved.</b> From now on you can sign in with your e-mail and this password. The code by e-mail keeps working too.</p>
+            <div className="actions"><button className="primary" onClick={onClose}>Close</button></div>
+          </>
+        ) : (
+          <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+            <p className="muted">Choose a password for signing in. Let your browser or phone save it.</p>
+            <div className="form" style={{ gridTemplateColumns: '1fr' }}>
+              <label className="f">New password<input type="password" name="new-password" autoComplete="new-password" value={a} autoFocus onChange={(e) => setA(e.target.value)} /></label>
+              <label className="f">Again<input type="password" name="new-password-again" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} /></label>
+            </div>
+            {err && <p className="error">{err}</p>}
+            <div className="actions">
+              <button type="button" onClick={onClose}>Cancel</button>
+              <button className="primary" type="submit" disabled={state === 'saving'}>{state === 'saving' ? 'Saving…' : 'Save password'}</button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

@@ -9,7 +9,8 @@ import Surgeries from './pages/Surgeries';
 import Viruses from './pages/Viruses';
 import Week from './pages/Week';
 import Weigh from './pages/Weigh';
-import { FirstUpload, useStore } from './store';
+import { useState } from 'react';
+import { FirstUpload, SetPassword, useStore } from './store';
 
 const DEFAULT_USERS: string[] = [];
 
@@ -26,6 +27,7 @@ export default function App() {
     await apply([db.lists.some((l) => l.id === 'Users') ? { op: 'update', table: 'lists', id: 'Users', patch: row } : { op: 'insert', table: 'lists', row }]);
     setUser(name);
   };
+  const [pw, setPw] = useState(false);
   const needName = !cloud && !user;
   const empty = cloud && db.animals.length === 0;
 
@@ -46,6 +48,7 @@ export default function App() {
         {cloud ? (
           <span className="user" title={email ?? ''}>
             <b>{user}</b>
+            <button className="small" onClick={() => setPw(true)} title="Set or change your password">Password</button>
             <button className="small" onClick={signOut}>Sign out</button>
           </span>
         ) : (
@@ -59,6 +62,7 @@ export default function App() {
           </span>
         )}
       </header>
+      {pw && <SetPassword onClose={() => setPw(false)} />}
       {empty ? (
         <FirstUpload />
       ) : needName ? (

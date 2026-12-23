@@ -52,7 +52,8 @@ export default function Animal() {
   const surgery = surgeries[surgeries.length - 1];
   const lastW = points[points.length - 1];
   const ratio = a.start_weight && lastW ? lastW.weight / a.start_weight : null;
-  const openSessions = plan.filter((s) => checks.some((c) => c.session_id === s.id && !c.done && !c.removed));
+  // only sessions that really happened: marked done and not in the future
+  const openSessions = plan.filter((s) => s.done && s.date <= now && checks.some((c) => c.session_id === s.id && !c.done && !c.removed));
   const firstFuture = plan.findIndex((s) => !s.done && s.date >= now);
   const visible = showAll ? plan : plan.filter((_, i) => firstFuture < 0 || i >= Math.max(firstFuture - 8, 0) || plan.length <= 25);
   const hidden = plan.length - visible.length;

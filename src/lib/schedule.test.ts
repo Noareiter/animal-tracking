@@ -173,3 +173,28 @@ describe('analysis checks follow the done mark', () => {
     expect(uncheckOps(db, s1)).toEqual([{ op: 'delete', table: 'checks', id: 'c2' }]);
   });
 });
+
+import { openChecks } from './ops';
+describe('open analyses', () => {
+  const db = {
+    sessions: [
+      { id: 'past-done', date: '2026-12-20', done: true },
+      { id: 'past-not-done', date: '2026-12-21', done: false },
+      { id: 'future', date: '2026-12-31', done: false },
+      { id: 'future-marked', date: '2026-12-31', done: true },
+    ],
+    checks: [
+      { id: 'a', session_id: 'past-done', done: false, removed: false },
+      { id: 'b', session_id: 'past-done', done: true, removed: false },
+      { id: 'c', session_id: 'past-done', done: false, removed: true },
+      { id: 'd', session_id: 'past-not-done', done: false, removed: false },
+      { id: 'e', session_id: 'future', done: false, removed: false },
+      { id: 'f', session_id: 'future-marked', done: false, removed: false },
+      { id: 'g', session_id: 'deleted-session', done: false, removed: false },
+    ],
+  };
+  it('counts only untouched checks of sessions that are marked done and not in the future', () => {
+    expect(openChecks(db, '2026-12-23').map((c) => c.id)).toEqual(['a']);
+    expect(openChecks(db, '2026-12-31').map((c) => c.id)).toEqual(['a', 'f']);
+  });
+});

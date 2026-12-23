@@ -87,6 +87,7 @@ def parse_date(v):
 
 def computed_animals(db, today):
     out = {}
+    happened = {s["id"] for s in db.get("sessions", []) if s.get("done") and s["date"] <= today.isoformat()}
     for a in db.get("animals", []):
         aid = a["id"]
         ws = [(w["date"], w["weight"]) for w in db.get("weights", []) if w["animal_id"] == aid and w.get("weight") is not None]
@@ -102,7 +103,9 @@ def computed_animals(db, today):
             "last_weight_date": last[0],
             "pct_of_start": round(last[1] / a["start_weight"], 4) if last[1] and a.get("start_weight") else None,
             "sessions_done": sum(1 for s in db.get("sessions", []) if s["animal_id"] == aid and s.get("done")),
-            "open_checks": sum(1 for c in db.get("checks", []) if c["animal_id"] == aid and not c.get("done") and not c.get("removed")),
+            # open = the session really happened (marked done, not in the future) and the check is untouched
+            "open_checks": sum(1 for c in db.get("checks", []) if c["animal_id"] == aid and not c.get("done") and not c.get("removed")
+                               and c["session_id"] in happened),
         }
     return out
 

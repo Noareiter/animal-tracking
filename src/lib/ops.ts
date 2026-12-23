@@ -100,6 +100,16 @@ export function checkOps(db: DB, session: Row): Op[] {
 }
 
 /**
+ * An analysis is "open" only when its session really happened: the session is
+ * marked done and is not dated in the future. Checks hanging on a planned
+ * session never count, whatever else is true of them.
+ */
+export function openChecks(db: DB, today: string): Row[] {
+  const happened = new Set((db.sessions ?? []).filter((s) => s.done && s.date <= today).map((s) => s.id));
+  return (db.checks ?? []).filter((c) => !c.done && !c.removed && happened.has(c.session_id));
+}
+
+/**
  * A session that is marked "not done" again loses the checks nobody has
  * touched. Checks already ticked or deliberately removed stay as a record.
  */

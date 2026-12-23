@@ -11,6 +11,7 @@ Rules
   - A workbook session is paired with the site session of the same step and
     number (first with first, second with second), so ids, analysis checks
     and anything typed on the site are kept.
+  - A planned workbook row is never paired with a done site session.
   - Where both hold a value, the workbook wins. Where the workbook cell is
     empty, the site value stays.
   - A session dated in the future is never "done".
@@ -121,7 +122,14 @@ def main(xlsx, only):
                 for k in DATA:
                     w[k] = None
                 w["done"] = False
-            match = pool[key(w)].pop(0) if pool[key(w)] else None
+            # A planned row is never paired with a session that was already done: that is a
+            # new occurrence of the step, and pairing them would hang the old session's
+            # values and analysis checks on the future one.
+            cands = pool[key(w)]
+            pick = next((i for i, c in enumerate(cands) if bool(c.get("done")) == bool(w["done"])), None)
+            if pick is None and w["done"] and cands:
+                pick = 0  # planned on the site, done in the workbook: the same session, now done
+            match = cands.pop(pick) if pick is not None else None
             if match is None:
                 sid = f"{animal}-{secrets.token_hex(4)}"
                 row = {"id": sid, "animal_id": animal, **{k: w.get(k) for k in PLAN + DATA}, "done": bool(w["done"])}

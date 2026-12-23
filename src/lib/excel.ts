@@ -4,7 +4,7 @@
 
 import type ExcelJS from 'exceljs';
 import { DAY_NAMES, addDays, daysBetween, isWorkday, weekday } from './dates';
-import { DB, Row, isAlive } from './ops';
+import { DB, Row, isAlive, openChecks } from './ops';
 import { spineResults } from './results';
 import { label } from './schedule';
 
@@ -116,7 +116,7 @@ export function animalFacts(db: DB, a: Row, today: string) {
     sessions_done: done.length,
     last_phase: lastDone?.phase ?? a.legacy_last_phase ?? null,
     last_session_date: lastDone?.date ?? a.legacy_last_session_date ?? null,
-    open_checks: db.checks.filter((c) => c.animal_id === a.id && !c.done && !c.removed).length,
+    open_checks: openChecks(db, today).filter((c) => c.animal_id === a.id).length,
   };
 }
 
@@ -183,8 +183,9 @@ function writePairs(ws: Sheet, pairs: [string, unknown, ('date' | 'pct')?][], to
   return r;
 }
 
-function timelineCols(db: DB, a: Row): Col[] {
-  const open = (s: Row) => db.checks.filter((c) => c.session_id === s.id && !c.done && !c.removed).map((c) => c.name).join(', ');
+function timelineCols(db: DB, a: Row, today: string): Col[] {
+  const openNow = openChecks(db, today);
+  const open = (s: Row) => openNow.filter((c) => c.session_id === s.id).map((c) => c.name).join(', ');
   return [
     { header: '#', get: (s) => s.seq, width: 5 },
     { header: 'Date', get: (s) => s.date, kind: 'date' },
@@ -205,11 +206,12 @@ function timelineCols(db: DB, a: Row): Col[] {
   ];
 }
 
-function openAnalysisRows(db: DB, a: Row): Row[] {
+function openAnalysisRows(db: DB, a: Row, today: string): Row[] {
+  const openNow = openChecks(db, today);
   const sessions = db.sessions.filter((s) => s.animal_id === a.id).sort((x, y) => x.seq - y.seq);
   const rows: Row[] = [];
   for (const s of sessions) {
-    for (const c of db.checks) if (c.session_id === s.id && !c.done && !c.removed) rows.push({ date: s.date, what: label(s as any), check: c.name });
+    for (const c of openNow) if (c.session_id === s.id) rows.push({ date: s.date, what: label(s as any), check: c.name });
   }
   for (const r of db.regions ?? []) {
     if (r.animal_id === a.id && r.sampling_done && !r.spinetrack_done) rows.push({ date: r.sampling_at?.slice(0, 10), what: `Region: ${r.name}`, check: 'SpineTrack over time' });
@@ -243,8 +245,8 @@ export async function buildAnimal(X: XL, db: DB, a: Row, today: string, chart?: 
   const wb = new X.Workbook();
   const sessions = db.sessions.filter((s) => s.animal_id === a.id).sort((x, y) => x.seq - y.seq);
   writePairs(wb.addWorksheet('Summary'), summaryPairs(db, a, today));
-  addTable(wb.addWorksheet('Timeline'), timelineCols(db, a), sessions);
-  addTable(wb.addWorksheet('Open analyses'), OPEN_COLS, openAnalysisRows(db, a));
+  addTable(wb.addWorksheet('Timeline'), timelineCols(db, a, today), sessions);
+  addTable(wb.addWorksheet('Open analyses'), OPEN_COLS, openAnalysisRows(db, a, today));
   const ws = wb.addWorksheet('Weight');
   const pts = weightPoints(db, a.id);
   addTable(ws, WEIGHT_COLS(a), pts as unknown as Row[]);
@@ -268,8 +270,8 @@ export async function buildAnimalsOneFile(X: XL, db: DB, animals: Row[], today: 
       r++;
     };
     title('Timeline');
-    r = addTable(ws, timelineCols(db, a), sessions, r, { filter: false, freeze: false }) + 1;
-    const open = openAnalysisRows(db, a);
+    r = addTable(ws, timelineCols(db, a, today), sessions, r, { filter: false, freeze: false }) + 1;
+    const open = openAnalysisRows(db, a, today);
     if (open.length) {
       title('Open analyses');
       r = addTable(ws, OPEN_COLS, open, r, { filter: false, freeze: false }) + 1;

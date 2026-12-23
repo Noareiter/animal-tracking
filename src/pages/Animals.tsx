@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Status } from '../components/ui';
-import { fmt } from '../lib/dates';
-import { isAlive } from '../lib/ops';
+import { fmt, today } from '../lib/dates';
+import { isAlive, openChecks } from '../lib/ops';
 import { useStore } from '../store';
 
 export default function Animals() {
@@ -12,7 +12,7 @@ export default function Animals() {
 
   const rows = useMemo(() => {
     const open = new Map<string, number>();
-    for (const c of db.checks) if (!c.done && !c.removed) open.set(c.animal_id, (open.get(c.animal_id) ?? 0) + 1);
+    for (const c of openChecks(db, today())) open.set(c.animal_id, (open.get(c.animal_id) ?? 0) + 1);
     const last = new Map<string, string>();
     for (const s of db.sessions) if (s.done && (last.get(s.animal_id) ?? '') < s.date) last.set(s.animal_id, s.date);
     const surg = new Map<string, string>();

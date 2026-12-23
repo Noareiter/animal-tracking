@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { SessionDialog } from '../components/SessionDialog';
 import { phaseClass, txt } from '../components/ui';
 import { DAY_NAMES, addDays, fmt, fmtShort, isWorkday, today, weekStart } from '../lib/dates';
-import { Row, inExperiment, uid } from '../lib/ops';
+import { Row, inExperiment, openChecks, uid } from '../lib/ops';
 import { Pending, Preview, usePlanSave } from '../components/PlanPreview';
 import { PlanItem, label, moveTo, setDateOnly } from '../lib/schedule';
 import { DateInput } from '../components/DateInput';
@@ -155,8 +155,7 @@ function OpenAnalyses() {
   const groups = useMemo(() => {
     const sessions = new Map(db.sessions.map((s) => [s.id, s]));
     const byAnimal = new Map<string, { session: Row; checks: Row[] }[]>();
-    for (const c of db.checks) {
-      if (c.done || c.removed) continue;
+    for (const c of openChecks(db, today())) {
       const s = sessions.get(c.session_id);
       if (!s) continue;
       const list = byAnimal.get(s.animal_id) ?? [];

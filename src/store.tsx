@@ -186,10 +186,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 function SignIn({ problem }: { problem: string | null }) {
   const [mail, setMail] = useState('');
-  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [code, setCode] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'checking'>('idle');
   const [err, setErr] = useState<string | null>(problem ?? (linkError ? `That sign-in link did not work (${linkError}). Ask for a new one.` : null));
+  const address = mail.trim().toLowerCase();
   const send = async () => {
-    const address = mail.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(address)) return setErr('Type your full e-mail address.');
     setState('sending');
     setErr(null);
@@ -197,24 +198,50 @@ function SignIn({ problem }: { problem: string | null }) {
     if (error) {
       setErr(error.message);
       setState('idle');
-    } else setState('sent');
+    } else {
+      setCode('');
+      setState('sent');
+    }
+  };
+  // The code works wherever it is typed, so it also signs in the home-screen
+  // app on a phone, where a link from the mail would open in the browser instead.
+  const check = async () => {
+    const token = code.replace(/\D/g, '');
+    if (token.length < 6) return setErr('Type the whole code from the e-mail.');
+    setState('checking');
+    setErr(null);
+    const { error } = await supabase.auth.verifyOtp({ email: address, token, type: 'email' });
+    if (error) {
+      setErr(`That code did not work (${error.message}). Check it, or ask for a new one.`);
+      setState('sent');
+    }
+    // on success the sign-in listener takes over and this screen goes away
   };
   return (
     <div className="page" style={{ maxWidth: 460, marginTop: '12vh' }}>
       <div className="panel">
         <h1>Animal tracking</h1>
-        {state === 'sent' ? (
+        {state === 'sent' || state === 'checking' ? (
           <>
-            <p><b>Check your e-mail.</b> A sign-in link was sent to {mail.trim()}.</p>
-            <p className="muted">Open it on this device. It works once and expires after a while. Nothing arrived? Look in spam, then try again.</p>
-            <button onClick={() => setState('idle')}>Use another address</button>
+            <p><b>Check your e-mail.</b> A message was sent to {address}.</p>
+            <p>Type the code from it here:</p>
+            <div className="row">
+              <input inputMode="numeric" autoComplete="one-time-code" placeholder="code" value={code} autoFocus style={{ flex: 1, fontSize: 20, letterSpacing: 4, textAlign: 'center' }}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 10))} onKeyDown={(e) => e.key === 'Enter' && check()} />
+              <button className="primary" disabled={state === 'checking' || code.length < 6} onClick={check}>{state === 'checking' ? 'Checking…' : 'Sign in'}</button>
+            </div>
+            <p className="muted">Or open the link in the message, on this device and in this browser. Both work once and expire after a while. Nothing arrived? Look in spam, then try again.</p>
+            <div className="row">
+              <button onClick={() => setState('idle')}>Use another address</button>
+              <button onClick={send}>Send again</button>
+            </div>
           </>
         ) : (
           <>
-            <p>Sign in with your e-mail. You get a link, no password.</p>
+            <p>Sign in with your e-mail. You get a code, no password.</p>
             <div className="row">
-              <input type="email" placeholder="you@example.com" value={mail} autoFocus style={{ flex: 1 }} onChange={(e) => setMail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
-              <button className="primary" disabled={state === 'sending'} onClick={send}>{state === 'sending' ? 'Sending…' : 'Send link'}</button>
+              <input type="email" autoComplete="email" placeholder="you@example.com" value={mail} autoFocus style={{ flex: 1 }} onChange={(e) => setMail(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} />
+              <button className="primary" disabled={state === 'sending'} onClick={send}>{state === 'sending' ? 'Sending…' : 'Send code'}</button>
             </div>
           </>
         )}

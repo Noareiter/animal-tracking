@@ -139,3 +139,16 @@ details.fold > p { padding: 0 12px; }
 table.results th, table.results td { text-align: center; }
 table.results th:nth-child(-n+3), table.results td:nth-child(-n+3) { text-align: left; }
 table.results td.in { font-weight: 700; }
+
+header.top { padding-top: env(safe-area-inset-top); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+body { padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 700px) {
+  /* two rows on a phone: name and sign-out on top, the menu underneath across the full width */
+  header.top { flex-wrap: wrap; row-gap: 0; }
+  header.top .brand { margin-right: auto; white-space: nowrap; padding: 8px 0 2px; }
+  header.top .user { padding: 6px 0 0; }
+  header.top nav { order: 3; flex: 0 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  header.top nav::-webkit-scrollbar { display: none; }
+  header.top nav a { white-space: nowrap; }
+  input, select, textarea { font-size: 16px; } /* stops iPhone from zooming in on every field */
+}

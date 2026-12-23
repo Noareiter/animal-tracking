@@ -5,6 +5,7 @@
 import type ExcelJS from 'exceljs';
 import { DAY_NAMES, addDays, daysBetween, isWorkday, weekday } from './dates';
 import { DB, Row, isAlive } from './ops';
+import { spineResults } from './results';
 import { label } from './schedule';
 
 type XL = typeof ExcelJS;
@@ -495,5 +496,54 @@ export function buildWeek(X: XL, db: DB, start: string): ExcelJS.Workbook {
   }
   ws.views = [{ state: 'frozen', ySplit: 1, xSplit: 1 }];
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+  return wb;
+}
+
+// ---------------------------------------------------------------- 6. spine tracking results
+
+const YELLOW = 'FFFFF2A8';
+
+/** One sheet, a table per task group one under the other. Yellow cell = calcium too. */
+export function buildSpineResults(X: XL, db: DB): ExcelJS.Workbook {
+  const wb = new X.Workbook();
+  const ws = wb.addWorksheet('Spine tracking');
+  ws.getColumn(1).width = 12;
+  ws.getColumn(2).width = 26;
+  ws.getColumn(3).width = 20;
+  let r = 1;
+  ws.getCell(r, 1).value = 'x = in the comparison. Yellow = calcium too.';
+  ws.getCell(r, 1).font = { italic: true };
+  r += 2;
+  const tables = spineResults(db);
+  if (!tables.length) ws.getCell(r, 1).value = 'No regions entered yet.';
+  for (const t of tables) {
+    ws.getCell(r, 1).value = t.group;
+    ws.getCell(r, 1).font = { bold: true, size: 13 };
+    r++;
+    const heads = ['Animal', 'Region', 'Ended', ...t.columns.map((c) => c.label), 'SpineTrack', 'Note'];
+    heads.forEach((h, j) => {
+      ws.getCell(r, j + 1).value = h;
+      styleHead(ws.getCell(r, j + 1));
+      if (j >= 3 && j < 3 + t.columns.length) ws.getColumn(j + 1).width = Math.max(ws.getColumn(j + 1).width ?? 0, h.length + 3, 11);
+    });
+    r++;
+    for (const row of t.rows) {
+      ws.getCell(r, 1).value = row.animal.name;
+      ws.getCell(r, 2).value = row.region.name;
+      ws.getCell(r, 3).value = row.region.end_reason ?? null;
+      t.columns.forEach((c, j) => {
+        const v = row.cells[c.key];
+        if (!v) return;
+        const cell = ws.getCell(r, 4 + j);
+        cell.value = 'x';
+        cell.alignment = { horizontal: 'center' };
+        if (v === 'calcium') cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: YELLOW } };
+      });
+      ws.getCell(r, 4 + t.columns.length).value = row.region.spinetrack_done ? 'done' : 'to do';
+      ws.getCell(r, 5 + t.columns.length).value = row.region.end_note ?? null;
+      r++;
+    }
+    r++;
+  }
   return wb;
 }

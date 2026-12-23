@@ -153,3 +153,23 @@ describe('editing a plan', () => {
     expect(manual[5].date).toBe('2026-12-29');
   });
 });
+
+import { checkOps, uncheckOps } from './ops';
+describe('analysis checks follow the done mark', () => {
+  const db = {
+    check_templates: [{ id: 'baseline spines', checks: ['Stack registration', 'RESPAN', 'Review RESPAN'] }],
+    checks: [
+      { id: 'c1', session_id: 's1', name: 'Stack registration', done: true, removed: false },
+      { id: 'c2', session_id: 's1', name: 'RESPAN', done: false, removed: false },
+    ],
+  };
+  const s1 = { id: 's1', animal_id: 'ZZ01', step: 'baseline spines' };
+  it('marking done adds only the checks that are missing', () => {
+    expect(checkOps(db, s1).map((o: any) => o.row.name)).toEqual(['Review RESPAN']);
+    expect(checkOps(db, { id: 's2', animal_id: 'ZZ01', step: 'baseline spines' }).length).toBe(3);
+    expect(checkOps(db, { id: 's3', animal_id: 'ZZ01', step: 'weight only' }).length).toBe(0);
+  });
+  it('unmarking removes untouched checks and keeps ticked ones', () => {
+    expect(uncheckOps(db, s1)).toEqual([{ op: 'delete', table: 'checks', id: 'c2' }]);
+  });
+});

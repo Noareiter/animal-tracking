@@ -87,9 +87,9 @@ export const inExperiment = (a: Row) => isAlive(a) && a.status !== 'holding';
 
 /** Checks a session should get when it is marked done, from the template table. */
 export function checkOps(db: DB, session: Row): Op[] {
-  if ((db.checks ?? []).some((c) => c.session_id === session.id)) return [];
+  const have = new Set((db.checks ?? []).filter((c) => c.session_id === session.id).map((c) => c.name));
   const tpl = (db.check_templates ?? []).find((t) => t.id === session.step);
-  return (tpl?.checks ?? []).map((name: string) => ({
+  return (tpl?.checks ?? []).filter((name: string) => !have.has(name)).map((name: string) => ({
     op: 'insert' as const,
     table: 'checks',
     row: {
@@ -97,6 +97,16 @@ export function checkOps(db: DB, session: Row): Op[] {
       done: false, done_by: null, done_at: null, removed: false, removed_by: null,
     },
   }));
+}
+
+/**
+ * A session that is marked "not done" again loses the checks nobody has
+ * touched. Checks already ticked or deliberately removed stay as a record.
+ */
+export function uncheckOps(db: DB, session: Row): Op[] {
+  return (db.checks ?? [])
+    .filter((c) => c.session_id === session.id && !c.done && !c.removed)
+    .map((c) => ({ op: 'delete' as const, table: 'checks', id: c.id }));
 }
 
 export function groupFromLots(s: Row): string | null {

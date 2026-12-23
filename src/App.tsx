@@ -4,6 +4,7 @@ import Animals from './pages/Animals';
 import ApplyPending from './pages/Apply';
 import Cages from './pages/Cages';
 import Export from './pages/Export';
+import Results from './pages/Results';
 import Surgeries from './pages/Surgeries';
 import Viruses from './pages/Viruses';
 import Week from './pages/Week';
@@ -38,6 +39,7 @@ export default function App() {
           <NavLink to="/surgeries">Surgeries</NavLink>
           <NavLink to="/cages">Cages</NavLink>
           <NavLink to="/viruses">Viruses</NavLink>
+          <NavLink to="/results">Results</NavLink>
           <NavLink to="/weigh">Quick weigh</NavLink>
           <NavLink to="/export">Export</NavLink>
         </nav>
@@ -80,6 +82,7 @@ export default function App() {
           <Route path="/viruses" element={<Viruses />} />
           <Route path="/weigh" element={<Weigh />} />
           <Route path="/export" element={<Export />} />
+          <Route path="/results" element={<Results />} />
           <Route path="/apply" element={<ApplyPending />} />
         </Routes>
       )}

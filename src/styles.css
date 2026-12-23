@@ -134,3 +134,8 @@ details.fold.inner:last-child { border-bottom: 0; }
 details.fold.inner > summary { font-weight: 400; padding: 7px 12px 7px 20px; }
 details.fold.inner table { margin-left: 20px; width: calc(100% - 20px); }
 details.fold > p { padding: 0 12px; }
+
+.calcium, .pill.calcium, td.calcium { background: #fff2a8; }
+table.results th, table.results td { text-align: center; }
+table.results th:nth-child(-n+3), table.results td:nth-child(-n+3) { text-align: left; }
+table.results td.in { font-weight: 700; }

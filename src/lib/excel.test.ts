@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it } from 'vitest';
-import { buildAnimal, buildAnimalsOneFile, buildBackup, buildSummary, buildSurgeriesViruses, buildWeek, filterAnimals, weightPoints } from './excel';
+import { buildAnimal, buildAnimalsOneFile, buildBackup, buildSpineResults, buildSummary, buildSurgeriesViruses, buildWeek, filterAnimals, weightPoints } from './excel';
 import { DB } from './ops';
 
 // Made-up animals only.
@@ -101,6 +101,15 @@ describe('excel exports', () => {
     expect(ws.getRow(2).getCell(2).value).toBe('✓ baseline spines (a)');
     expect(ws.getRow(2).getCell(4).value).toBe('lever train 2');
     expect(ws.getRow(3).getCell(1).value).not.toBe('ZZ03'); // holding: off the board
+  });
+
+  it('spine tracking results: x for the comparison, yellow where calcium exists too', async () => {
+    const withRegion = { ...db, regions: [{ id: 'r9', animal_id: 'ZZ01', name: 'big A', end_reason: 'region died', spinetrack_done: false, timepoints: [{ session_id: 'a', calcium: true }] }] };
+    const ws = (await roundTrip(buildSpineResults(ExcelJS, withRegion))).getWorksheet('Spine tracking')!;
+    expect(ws.getRow(3).getCell(1).value).toBe('2-task');
+    expect((ws.getRow(4).values as unknown[]).slice(1)).toEqual(['Animal', 'Region', 'Ended', 'baseline', 'SpineTrack', 'Note']);
+    expect((ws.getRow(5).values as unknown[]).slice(1, 6)).toEqual(['ZZ01', 'big A', 'region died', 'x', 'to do']);
+    expect((ws.getRow(5).getCell(4).fill as any).fgColor.argb).toBe('FFFFF2A8');
   });
 
   it('backup: every table is a sheet', async () => {

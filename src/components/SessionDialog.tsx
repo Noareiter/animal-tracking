@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { DAY_NAMES, addWorkDays, fmt, weekday } from '../lib/dates';
-import { Op, Row, checkOps } from '../lib/ops';
+import { Op, Row, checkOps, uncheckOps } from '../lib/ops';
 import { label } from '../lib/schedule';
 import { useStore } from '../store';
 import { DateInput } from './DateInput';
@@ -21,6 +21,9 @@ export function SessionDialog({ session, onClose, onMove }: { session: Row; onCl
   const [moveDate, setMoveDate] = useState<string>(session.date);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
+  // A session is "done" only when someone says so here. Typing a weight or a
+  // comment and pressing Save leaves it as it was; its analysis checks appear
+  // only when it is marked done, and the untouched ones go away if it is unmarked.
   const save = async (done: boolean) => {
     const s = num(f.success);
     const patch: Row = {
@@ -30,6 +33,7 @@ export function SessionDialog({ session, onClose, onMove }: { session: Row; onCl
     };
     const ops: Op[] = [{ op: 'update', table: 'sessions', id: session.id, patch }];
     if (done) ops.push(...checkOps(db, session));
+    else ops.push(...uncheckOps(db, session));
     await apply(ops);
     onClose();
   };
@@ -38,7 +42,7 @@ export function SessionDialog({ session, onClose, onMove }: { session: Row; onCl
     <Modal title={`${session.animal_id} · ${label(session as any)}`} onClose={onClose}>
       <p className="muted">
         {DAY_NAMES[weekday(session.date)]} {fmt(session.date)} · {session.phase}
-        {session.done ? ' · done' : ' · planned'}
+        {' · '}<b className={session.done ? '' : 'error'}>{session.done ? 'marked done' : 'not marked done'}</b>
       </p>
       <div className="form">
         <Field label="Weight (g)"><input type="number" step="0.01" value={f.weight} onChange={set('weight')} autoFocus /></Field>
@@ -66,8 +70,17 @@ export function SessionDialog({ session, onClose, onMove }: { session: Row; onCl
       )}
       <div className="actions">
         <button onClick={onClose}>Cancel</button>
-        {session.done && <button onClick={() => save(false)}>Mark as not done</button>}
-        <button className="primary" onClick={() => save(true)}>Save as done</button>
+        {session.done ? (
+          <>
+            <button onClick={() => save(false)} title="Back to planned; analysis checks nobody touched are removed">Mark as not done</button>
+            <button className="primary" onClick={() => save(true)}>Save</button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => save(false)} title="Keep what was typed; the session stays not done">Save, not done yet</button>
+            <button className="primary" onClick={() => save(true)} title="Marks the session done and adds its analysis checks">Save and mark done</button>
+          </>
+        )}
       </div>
     </Modal>
   );

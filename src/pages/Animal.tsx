@@ -10,6 +10,7 @@ import { DateInput } from '../components/DateInput';
 import { Pending, Preview, usePlanSave } from '../components/PlanPreview';
 import { chartPng, loadExcel, saveWorkbook } from '../lib/download';
 import { buildAnimal } from '../lib/excel';
+import { END_REASONS, TimePoint, isSpines, slotKeys } from '../lib/results';
 import { useStore } from '../store';
 
 export default function Animal() {
@@ -138,7 +139,7 @@ export default function Animal() {
         </div>
       )}
 
-      <Regions animalId={id} regions={regions} />
+      <Regions animalId={id} regions={regions} plan={plan} />
 
       <div className="row">
         <h2>Weight</h2>
@@ -391,44 +392,130 @@ function AddWeight({ animalId, food }: { animalId: string; food: number | null }
   );
 }
 
-function Regions({ animalId, regions }: { animalId: string; regions: Row[] }) {
+/**
+ * Regions of interest. A region is entered once its sampling is over: why it
+ * ended, which of the animal's done spine sessions go into the comparison,
+ * and which of those also have calcium. It then shows up on the Results page.
+ */
+function Regions({ animalId, regions, plan }: { animalId: string; regions: Row[]; plan: PlanItem[] }) {
   const { apply, user } = useStore();
-  const [name, setName] = useState('');
+  const [edit, setEdit] = useState<Row | 'new' | null>(null);
   const stamp = () => ({ by: user || 'unknown', at: new Date().toISOString() });
-  const add = async () => {
-    if (!txt(name)) return;
-    await apply([{ op: 'insert', table: 'regions', row: { id: uid('R'), animal_id: animalId, name: name.trim(), sampling_done: false, spinetrack_done: false } }]);
-    setName('');
+  const slots = slotKeys(plan);
+  const tick = (r: Row, v: boolean) =>
+    apply([{ op: 'update', table: 'regions', id: r.id, patch: { spinetrack_done: v, spinetrack_by: v ? stamp().by : null, spinetrack_at: v ? stamp().at : null } }]);
+  const describe = (r: Row) => {
+    const tps = ((r.timepoints ?? []) as TimePoint[]).filter((t) => slots.has(t.session_id));
+    if (!tps.length) return <span className="muted">no time points chosen</span>;
+    return tps.map((t) => {
+      const k = slots.get(t.session_id)!;
+      return <span key={t.session_id} className={'pill' + (t.calcium ? ' calcium' : '')} style={{ marginRight: 4 }} title={t.calcium ? 'calcium too' : ''}>{k.step.replace(/ spines.*$/, '')}{k.n > 1 ? ` ${k.n}` : ''}</span>;
+    });
   };
-  const set = (r: Row, k: 'sampling' | 'spinetrack', v: boolean) =>
-    apply([{ op: 'update', table: 'regions', id: r.id, patch: { [`${k}_done`]: v, [`${k}_by`]: v ? stamp().by : null, [`${k}_at`]: v ? stamp().at : null, ...(k === 'sampling' && !v ? { spinetrack_done: false } : {}) } }]);
   return (
     <>
-      <h2>Regions</h2>
-      <div className="scroll">
-        <table>
-          <thead><tr><th>Region</th><th>Sampling over time finished</th><th>SpineTrack over time</th><th /></tr></thead>
-          <tbody>
-            {regions.map((r) => (
-              <tr key={r.id}>
-                <td dir="auto">{r.name}</td>
-                <td><input type="checkbox" checked={!!r.sampling_done} onChange={(e) => set(r, 'sampling', e.target.checked)} /> <span className="muted">{r.sampling_done ? `${r.sampling_by ?? ''} ${r.sampling_at?.slice(0, 10) ?? ''}` : ''}</span></td>
-                <td>
-                  {r.sampling_done ? (
-                    <label><input type="checkbox" checked={!!r.spinetrack_done} onChange={(e) => set(r, 'spinetrack', e.target.checked)} /> {r.spinetrack_done ? <span className="muted">done {r.spinetrack_by ?? ''} {r.spinetrack_at?.slice(0, 10) ?? ''}</span> : <b>to do</b>}</label>
-                  ) : <span className="muted">appears when sampling is finished</span>}
-                </td>
-                <td><button className="small danger" onClick={() => window.confirm(`Delete region "${r.name}"?`) && apply([{ op: 'delete', table: 'regions', id: r.id }])}>Delete</button></td>
-              </tr>
-            ))}
-            <tr>
-              <td><input dir="auto" placeholder="New region name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} /></td>
-              <td colSpan={3}><button className="small" onClick={add}>Add region</button></td>
-            </tr>
-          </tbody>
-        </table>
+      <div className="row">
+        <h2>Regions</h2>
+        <span className="muted">added when sampling of a region is over</span>
+        <span className="spacer" />
+        <button onClick={() => setEdit('new')}>Add region…</button>
       </div>
+      {regions.length > 0 && (
+        <div className="scroll">
+          <table>
+            <thead><tr><th>Region</th><th>Ended</th><th>In the comparison <span className="pill calcium">calcium too</span></th><th>SpineTrack over time</th><th /></tr></thead>
+            <tbody>
+              {regions.map((r) => (
+                <tr key={r.id}>
+                  <td dir="auto"><b>{r.name}</b></td>
+                  <td>{r.end_reason ?? <span className="muted">not set</span>}{r.end_note && <div className="muted" dir="auto">{r.end_note}</div>}</td>
+                  <td>{describe(r)}</td>
+                  <td>
+                    <label><input type="checkbox" checked={!!r.spinetrack_done} onChange={(e) => tick(r, e.target.checked)} /> {r.spinetrack_done ? <span className="muted">done {r.spinetrack_by ?? ''} {fmt(r.spinetrack_at?.slice(0, 10))}</span> : <b>to do</b>}</label>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button className="small" onClick={() => setEdit(r)}>Edit</button>{' '}
+                    <button className="small danger" onClick={() => window.confirm(`Delete region "${r.name}"?`) && apply([{ op: 'delete', table: 'regions', id: r.id }])}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {edit && <RegionDialog animalId={animalId} region={edit === 'new' ? null : edit} plan={plan} onClose={() => setEdit(null)} />}
     </>
+  );
+}
+
+function RegionDialog({ animalId, region, plan, onClose }: { animalId: string; region: Row | null; plan: PlanItem[]; onClose: () => void }) {
+  const { apply, user, list } = useStore();
+  const reasons = list('RegionEndReason').length ? list('RegionEndReason') : END_REASONS;
+  const spines = plan.filter((s) => s.done && isSpines(s));
+  const slots = slotKeys(plan);
+  const [name, setName] = useState<string>(region?.name ?? '');
+  const [reason, setReason] = useState<string>(region?.end_reason ?? reasons[0]);
+  const [noteText, setNote] = useState<string>(region?.end_note ?? '');
+  const [chosen, setChosen] = useState<Record<string, boolean>>(() => Object.fromEntries(((region?.timepoints ?? []) as TimePoint[]).map((t) => [t.session_id, !!t.calcium])));
+  const toggle = (sid: string) => {
+    const c = { ...chosen };
+    if (sid in c) delete c[sid];
+    else c[sid] = false;
+    setChosen(c);
+  };
+  const save = async () => {
+    if (!txt(name)) return;
+    const row = {
+      name: name.trim(), end_reason: reason, end_note: txt(noteText),
+      // only sessions that still exist and are done spine sessions are kept
+      timepoints: spines.filter((s) => s.id in chosen).map((s) => ({ session_id: s.id, calcium: chosen[s.id] })),
+      sampling_done: true,
+    };
+    await apply([region
+      ? { op: 'update', table: 'regions', id: region.id, patch: row }
+      : { op: 'insert', table: 'regions', row: { id: uid('R'), animal_id: animalId, ...row, sampling_by: user || 'unknown', sampling_at: new Date().toISOString(), spinetrack_done: false } }]);
+    onClose();
+  };
+  return (
+    <Modal title={region ? `Region: ${region.name}` : 'Add a region'} onClose={onClose} wide>
+      <div className="form">
+        <Field label="Region name"><input dir="auto" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!region} /></Field>
+        <Field label="Why sampling ended"><select value={reason} onChange={(e) => setReason(e.target.value)}>{[...new Set([...reasons, reason])].map((r) => <option key={r}>{r}</option>)}</select></Field>
+        <Field label="Note" wide><input dir="auto" value={noteText} onChange={(e) => setNote(e.target.value)} /></Field>
+      </div>
+      <h2>Time points</h2>
+      {spines.length === 0 ? (
+        <p className="muted">This animal has no spine sessions marked done yet.</p>
+      ) : (
+        <div className="scroll" style={{ maxHeight: '40vh', overflowY: 'auto' }}>
+          <table>
+            <thead><tr><th>Spine session</th><th>Date</th><th>In the comparison</th><th>Calcium too</th></tr></thead>
+            <tbody>
+              {spines.map((s) => {
+                const k = slots.get(s.id);
+                const on = s.id in chosen;
+                return (
+                  <tr key={s.id} className={on ? '' : 'planned'}>
+                    <td>{s.step}{k && k.n > 1 ? ` ${k.n}` : ''}</td>
+                    <td>{fmt(s.date)}</td>
+                    <td><input type="checkbox" checked={on} onChange={() => toggle(s.id)} aria-label={`${s.step} in the comparison`} /></td>
+                    <td className={on && chosen[s.id] ? 'calcium' : ''}>
+                      {on && <input type="checkbox" checked={chosen[s.id]} onChange={(e) => setChosen({ ...chosen, [s.id]: e.target.checked })} aria-label={`${s.step} has calcium too`} />}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted">Only spine sessions that were marked done are listed. You can come back and change this later.</p>
+      <div className="actions">
+        <span className="muted">{Object.keys(chosen).length} in the comparison · {Object.values(chosen).filter(Boolean).length} with calcium</span>
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!txt(name)} onClick={save}>Save</button>
+      </div>
+    </Modal>
   );
 }
 

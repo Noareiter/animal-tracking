@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import Animal from './pages/Animal';
 import Animals from './pages/Animals';
+import ApplyPending from './pages/Apply';
 import Cages from './pages/Cages';
 import Export from './pages/Export';
 import Surgeries from './pages/Surgeries';
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/viruses" element={<Viruses />} />
           <Route path="/weigh" element={<Weigh />} />
           <Route path="/export" element={<Export />} />
+          <Route path="/apply" element={<ApplyPending />} />
         </Routes>
       )}
     </>

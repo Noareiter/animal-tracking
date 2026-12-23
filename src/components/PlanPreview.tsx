@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { fmt, isWorkday } from '../lib/dates';
 import { Op, planOps } from '../lib/ops';
-import { PlanItem, applyOverrides, diff } from '../lib/schedule';
+import { PlanItem, applyOverrides, diff, setDateOnly } from '../lib/schedule';
 import { useStore } from '../store';
 import { DateInput } from './DateInput';
 import { Modal } from './ui';
@@ -11,6 +11,8 @@ export interface Pending {
   title: string;
   before: PlanItem[];
   after: PlanItem[];
+  /** For a move: the same change with only that one session moved and the rest left alone. */
+  alone?: PlanItem[];
   extra?: Op[];
 }
 
@@ -31,7 +33,16 @@ export function usePlanSave() {
 /** Shows what a plan change does before it is saved; dates can be edited by hand here. */
 export function Preview({ pending, onCancel, onConfirm }: { pending: Pending; onCancel: () => void; onConfirm: (final: PlanItem[]) => void }) {
   const [overrides, setOverrides] = useState<Record<string, string>>({});
-  const final = useMemo(() => applyOverrides(pending.after, overrides), [pending.after, overrides]);
+  const [cascade, setCascade] = useState(true);
+  const final = useMemo(() => {
+    if (cascade || !pending.alone) return applyOverrides(pending.after, overrides);
+    let out = pending.alone; // dates typed here are taken as they are, nothing follows
+    for (const [id, d] of Object.entries(overrides)) {
+      const i = out.findIndex((x) => x.id === id);
+      if (i >= 0 && !out[i].done) out = setDateOnly(out, i, d);
+    }
+    return out;
+  }, [pending.after, pending.alone, overrides, cascade]);
   const changes = diff(pending.before, final);
   const moved = changes.filter((c) => c.kind === 'moved').length;
   const end = (p: PlanItem[]) => p[p.length - 1]?.date;
@@ -65,7 +76,13 @@ export function Preview({ pending, onCancel, onConfirm }: { pending: Pending; on
           </tbody>
         </table>
       </div>
-      <p className="muted">Change a date here to set it by hand; later sessions follow it.</p>
+      {pending.alone && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <label><input type="radio" checked={cascade} onChange={() => { setCascade(true); setOverrides({}); }} /> Move the sessions after it too</label>
+          <label><input type="radio" checked={!cascade} onChange={() => { setCascade(false); setOverrides({}); }} /> Move only this session</label>
+        </div>
+      )}
+      <p className="muted">{cascade || !pending.alone ? 'Change a date here to set it by hand; later sessions follow it.' : 'Only this session changes. Everything else stays where it is.'}</p>
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
         <button className="primary" disabled={changes.length === 0} onClick={() => onConfirm(final)}>Confirm</button>

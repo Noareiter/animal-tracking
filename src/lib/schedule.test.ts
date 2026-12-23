@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addWorkDays, fmt, fmtShort, isWorkday, parseDate, weekday, workDaysBetween } from './dates';
 import {
-  PlanItem, ProtocolStep, appendPlan, applyOverrides, diff, generatePlan, insertAfter, moveTo, recompute, removeAt,
+  PlanItem, ProtocolStep, appendPlan, applyOverrides, diff, manualEdit, setDateOnly, generatePlan, insertAfter, moveTo, recompute, removeAt,
 } from './schedule';
 
 // Made-up animals only: no real data in tests.
@@ -118,6 +118,29 @@ describe('editing a plan', () => {
     expect(after[7].date).toBe('2026-12-29'); // last main session, one work day later
     expect(after[8].date).toBe('2027-01-07'); // recall start still 9 days after it
     expect(after[9].date).toBe('2027-01-09');
+  });
+  it('one session can be moved alone: nothing else changes date', () => {
+    const before = lever();
+    const after = setDateOnly(before, 3, '2026-12-24');
+    expect(after[3].date).toBe('2026-12-24');
+    expect(dates(after).filter((_, i) => i !== 3)).toEqual(dates(before).filter((_, i) => i !== 3));
+    // a later ordinary move still drags the rest from where things now stand
+    const later = moveTo(after, 3, '2026-12-27');
+    expect(later[4].date).toBe('2026-12-27');
+  });
+  it('hand correction takes dates exactly as typed, also for done sessions and weekends', () => {
+    const before = lever();
+    before[0].done = true; before[1].done = true;
+    const after = manualEdit(before, {
+      [before[1].id]: { date: '2026-12-25' },               // a done session, moved onto a Friday
+      [before[5].id]: { date: '2027-01-15', session_no: 9 }, // typed far ahead
+    });
+    const byId = (id: string) => after.find((x) => x.id === id)!;
+    expect(byId(before[1].id).date).toBe('2026-12-25');
+    expect(byId(before[5].id)).toMatchObject({ date: '2027-01-15', session_no: 9 });
+    for (const i of [0, 2, 3, 4, 6]) expect(byId(before[i].id).date).toBe(before[i].date); // untouched rows keep their dates
+    expect(dates(after)).toEqual([...dates(after)].sort());                                  // listed in date order
+    expect(after.map((x) => x.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
   it('preview lists exactly what changes, and manual dates are respected', () => {
     const before = lever();

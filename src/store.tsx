@@ -8,7 +8,8 @@ interface Store {
   /** Name written next to every change. Local mode: picked by hand. Shared mode: from the members list. */
   user: string;
   setUser: (u: string) => void;
-  apply: (ops: Op[]) => Promise<void>;
+  /** Resolves to true when the change was saved, false when it was refused (the screen is then reloaded). */
+  apply: (ops: Op[]) => Promise<boolean>;
   reload: () => Promise<void>;
   list: (name: string) => string[];
   /** True when working on the shared database, false on this computer's file. */
@@ -133,7 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const apply = useCallback(
     async (ops: Op[]) => {
-      if (!ops.length) return;
+      if (!ops.length) return true;
       const at = new Date().toISOString();
       setDb((cur) => (cur ? applyOps(cur, ops, user || 'unknown', at) : cur)); // show it at once
       pending.current++;
@@ -149,10 +150,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           await sendOps(ops);
         }
         pending.current--;
+        return true;
       } catch (e) {
         pending.current--;
         setError('Not saved. The screen was reloaded with what is really stored. ' + String(e));
         await reload();
+        return false;
       }
     },
     [user, reload],

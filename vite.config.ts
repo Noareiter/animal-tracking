@@ -27,6 +27,23 @@ function localDb(): Plugin {
         }
         res.end(fs.readFileSync(file, 'utf-8'));
       });
+      // Changes prepared on this computer (for example by importer/sync_tabs.py),
+      // waiting for a signed-in member to review and apply them on the #/apply page.
+      const pending = path.resolve(import.meta.dirname, 'data/pending_ops.json');
+      server.middlewares.use('/api/pending', (req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        if (!fs.existsSync(pending)) {
+          res.statusCode = 404;
+          res.end('{"error":"nothing prepared"}');
+        } else if (req.method === 'POST') {
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+          fs.renameSync(pending, pending.replace('.json', `.applied-${stamp}.json`));
+          res.end('{"ok":true}');
+        } else {
+          res.end(fs.readFileSync(pending, 'utf-8'));
+        }
+      });
       server.middlewares.use('/api/ops', (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405;

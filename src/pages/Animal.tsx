@@ -3,9 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { SessionDialog } from '../components/SessionDialog';
 import { WeightChart, WeightPoint } from '../components/WeightChart';
 import { Field, Modal, Status, num, pct, phaseClass, txt } from '../components/ui';
-import { DAY_NAMES, addDays, daysBetween, fmt, isWorkday, today, weekday } from '../lib/dates';
+import { DAY_NAMES, addDays, addWorkDays, daysBetween, fmt, isWorkday, today, weekday } from '../lib/dates';
 import { Op, Row, isAlive, planOps, uid } from '../lib/ops';
-import { PlanItem, appendPlan, generatePlan, insertAfter, label, moveTo, removeAt } from '../lib/schedule';
+import { ManualEdit, PlanItem, appendPlan, generatePlan, insertAfter, label, manualEdit, moveTo, removeAt, setDateOnly } from '../lib/schedule';
 import { DateInput } from '../components/DateInput';
 import { Pending, Preview, usePlanSave } from '../components/PlanPreview';
 import { chartPng, loadExcel, saveWorkbook } from '../lib/download';
@@ -19,7 +19,7 @@ export default function Animal() {
   const now = today();
   const [fill, setFill] = useState<Row | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [dialog, setDialog] = useState<null | { kind: 'add' | 'move'; idx: number } | { kind: 'edit' | 'decide' | 'plan' | 'recall' }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'add' | 'move'; idx: number } | { kind: 'edit' | 'decide' | 'plan' | 'recall' | 'manual' }>(null);
   const [showAll, setShowAll] = useState(false);
 
   const plan = useMemo(
@@ -152,6 +152,7 @@ export default function Animal() {
         <span className="muted">{plan.filter((s) => s.done).length} done · {plan.filter((s) => !s.done).length} planned</span>
         <span className="spacer" />
         {undo && <button onClick={doUndo}>Undo: {undo.title}</button>}
+        {plan.length > 0 && <button onClick={() => setDialog({ kind: 'manual' })} title="Type any date, step or number yourself. Nothing is calculated.">Edit by hand…</button>}
         {plan.length === 0 && isAlive(a) && <button className="primary" onClick={() => setDialog({ kind: 'plan' })}>Create plan from protocol…</button>}
         {plan.length > 0 && isAlive(a) && !plan.some((s) => s.block === 'recall') && <button onClick={() => setDialog({ kind: 'recall' })}>Add recall…</button>}
       </div>
@@ -184,6 +185,12 @@ export default function Animal() {
                     <td style={{ whiteSpace: 'nowrap' }}>
                       <button className="small" onClick={() => setFill(s)}>{s.done ? 'Edit' : 'Fill'}</button>{' '}
                       <button className="small" title="Add a session after this one" onClick={() => setDialog({ kind: 'add', idx: i })}>+ After</button>{' '}
+                      {!s.done && (
+                        <button className="small" title="Postpone to the next work day; the rest of the plan follows" onClick={() => {
+                          const d = addWorkDays(s.date, 1);
+                          setPending({ title: `Postpone ${label(s)} to ${fmt(d)}`, before: plan, after: moveTo(plan, i, d), alone: setDateOnly(plan, i, d) });
+                        }}>+1 day</button>
+                      )}{' '}
                       {!s.done && <button className="small" onClick={() => setDialog({ kind: 'move', idx: i })}>Move</button>}{' '}
                       {!s.done && (
                         <button className="small danger" onClick={() => setPending({ title: `Remove ${label(s)}`, before: plan, after: removeAt(plan, i) })}>Remove</button>
@@ -213,7 +220,7 @@ export default function Animal() {
           session={plan[dialog.idx]}
           onClose={() => setDialog(null)}
           onPick={(date) => {
-            setPending({ title: `Move ${label(plan[dialog.idx])} to ${fmt(date)}`, before: plan, after: moveTo(plan, dialog.idx, date) });
+            setPending({ title: `Move ${label(plan[dialog.idx])} to ${fmt(date)}`, before: plan, after: moveTo(plan, dialog.idx, date), alone: setDateOnly(plan, dialog.idx, date) });
             setDialog(null);
           }}
         />
@@ -232,6 +239,16 @@ export default function Animal() {
               title: dialog.kind === 'recall' ? 'Add recall' : `Create ${protocol} plan`,
               before: plan, after: appendPlan(plan, extra), extra: [{ op: 'update', table: 'animals', id, patch }],
             });
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog?.kind === 'manual' && (
+        <ManualEditor
+          plan={plan}
+          onClose={() => setDialog(null)}
+          onSave={async (final) => {
+            await savePlan(id, { title: 'Edit by hand', before: plan, after: final }, final);
             setDialog(null);
           }}
         />
@@ -266,12 +283,65 @@ export default function Animal() {
   }
 }
 
+/** Hand correction of the whole plan: every value is saved exactly as typed, nothing is calculated. */
+function ManualEditor({ plan, onClose, onSave }: { plan: PlanItem[]; onClose: () => void; onSave: (final: PlanItem[]) => void }) {
+  const { db, list } = useStore();
+  const [edits, setEdits] = useState<Record<string, ManualEdit>>({});
+  const steps = [...new Set([...list('Step'), ...db.protocols.map((p) => p.step as string), ...plan.map((p) => p.step as string)])].filter(Boolean);
+  const phaseOf = (s: string) => (db.protocols.find((p) => p.step === s)?.phase as string | undefined) ?? plan.find((p) => p.step === s)?.phase ?? null;
+  const put = (id: string, e: ManualEdit) => setEdits({ ...edits, [id]: { ...edits[id], ...e } });
+  const changed = plan.filter((p) => {
+    const e = edits[p.id];
+    return e && ((e.date && e.date !== p.date) || (e.step !== undefined && e.step !== p.step) || (e.session_no !== undefined && e.session_no !== p.session_no));
+  }).length;
+  return (
+    <Modal title="Edit the plan by hand" onClose={onClose} wide>
+      <p className="muted">Type any date, step or number. Each value is saved exactly as typed, also for done sessions and weekends. No other session moves. After saving, the list is shown in date order.</p>
+      <div className="scroll" style={{ maxHeight: '55vh', overflowY: 'auto' }}>
+        <table>
+          <thead><tr><th>#</th><th>Date</th><th>Step</th><th>Session #</th><th /></tr></thead>
+          <tbody>
+            {plan.map((p) => {
+              const e = edits[p.id] ?? {};
+              const date = e.date ?? p.date;
+              return (
+                <tr key={p.id} className={p.done ? '' : 'planned'}>
+                  <td className="num">{p.seq}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <DateInput value={date} onChange={(ev) => ev.target.value && put(p.id, { date: ev.target.value })} />
+                    <span className={isWorkday(date) ? 'muted' : 'error'}> {DAY_NAMES[weekday(date)].slice(0, 3)}</span>
+                  </td>
+                  <td>
+                    <select value={e.step ?? p.step ?? ''} onChange={(ev) => put(p.id, { step: ev.target.value, phase: phaseOf(ev.target.value) })}>
+                      {steps.map((s) => <option key={s}>{s}</option>)}
+                    </select>
+                  </td>
+                  <td>
+                    <input type="number" min="1" style={{ width: 70 }} value={(e.session_no !== undefined ? e.session_no : p.session_no) ?? ''}
+                      onChange={(ev) => put(p.id, { session_no: ev.target.value === '' ? null : Number(ev.target.value) })} />
+                  </td>
+                  <td className="muted">{p.done ? 'done' : 'planned'}{edits[p.id] ? ' · edited' : ''}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="actions">
+        <span className="muted">{changed} rows changed</span>
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!changed} onClick={() => onSave(manualEdit(plan, edits))}>Save as typed</button>
+      </div>
+    </Modal>
+  );
+}
+
 function MoveSession({ session, onClose, onPick }: { session: PlanItem; onClose: () => void; onPick: (date: string) => void }) {
   const [date, setDate] = useState(session.date);
   return (
     <Modal title={`Move ${label(session)}`} onClose={onClose}>
       <Field label="New date"><DateInput value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-      <p className="muted">Everything after it keeps its distance and moves too.</p>
+      <p className="muted">On the next screen you choose: move the sessions after it too, or only this one.</p>
       <div className="actions">
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={!date || date === session.date} onClick={() => onPick(date)}>Preview</button>

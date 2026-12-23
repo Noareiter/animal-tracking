@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DAY_NAMES, fmt, weekday } from '../lib/dates';
+import { DAY_NAMES, addWorkDays, fmt, weekday } from '../lib/dates';
 import { Op, Row, checkOps } from '../lib/ops';
 import { label } from '../lib/schedule';
 import { useStore } from '../store';
@@ -58,7 +58,8 @@ export function SessionDialog({ session, onClose, onMove }: { session: Row; onCl
       </div>
       {onMove && !session.done && (
         <div className="row" style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--line)' }}>
-          <span className="muted">Move to another day:</span>
+          <button onClick={() => onMove(addWorkDays(session.date, 1))} title="Next work day; the rest of the plan follows">Postpone 1 day…</button>
+          <span className="muted">or move to:</span>
           <DateInput value={moveDate} onChange={(e) => e.target.value && setMoveDate(e.target.value)} />
           <button disabled={moveDate === session.date} onClick={() => onMove(moveDate)}>Preview move…</button>
         </div>

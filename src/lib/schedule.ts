@@ -142,6 +142,38 @@ export function moveTo(plan: PlanItem[], idx: number, date: string): PlanItem[] 
   return recompute(out, idx + 1);
 }
 
+/** Rebuild every gap from the dates as they stand. No date changes; later moves then keep these distances. */
+export function regap(plan: PlanItem[]): PlanItem[] {
+  const out = clone(plan);
+  out.forEach((p, i) => (p.gap = i === 0 ? 0 : gapBetween(out[i - 1].date, p.date, p.gap_unit)));
+  return out;
+}
+
+/** Change the date of one session and nothing else: no other session moves. */
+export function setDateOnly(plan: PlanItem[], idx: number, date: string): PlanItem[] {
+  const out = clone(plan);
+  out[idx].date = date;
+  return regap(out);
+}
+
+export interface ManualEdit {
+  date?: string;
+  step?: string | null;
+  phase?: string | null;
+  session_no?: number | null;
+}
+
+/**
+ * Hand correction with no calculation at all: every edited value is taken
+ * exactly as typed (done sessions included), nothing else moves. The plan is
+ * then put in date order so that the list reads top to bottom.
+ */
+export function manualEdit(plan: PlanItem[], edits: Record<string, ManualEdit>): PlanItem[] {
+  const out = clone(plan).map((p) => ({ ...p, ...(edits[p.id] ?? {}) }) as PlanItem);
+  const order = out.map((p, i) => ({ p, i })).sort((a, b) => a.p.date.localeCompare(b.p.date) || a.i - b.i).map((x) => x.p);
+  return regap(reseq(order));
+}
+
 /** Apply hand-edited dates from the preview, earliest session first. */
 export function applyOverrides(plan: PlanItem[], overrides: Record<string, string>): PlanItem[] {
   let out = plan;

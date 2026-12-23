@@ -6,4 +6,4 @@ export const SUPABASE_KEY = 'sb_publishable_5T3p8_VT_jhDwq8fOpGCBA_4_8p_tzq';
 
 // `npm run dev:local` works on data/db.json on this computer instead of the
 // shared database. The published site always uses the shared database.
-export const LOCAL = import.meta.env.MODE === 'local';
+export const LOCAL = import.meta.env.MODE === 'offline';

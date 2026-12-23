@@ -5,7 +5,7 @@ import { phaseClass, txt } from '../components/ui';
 import { DAY_NAMES, addDays, fmt, fmtShort, isWorkday, today, weekStart } from '../lib/dates';
 import { Row, inExperiment, uid } from '../lib/ops';
 import { Pending, Preview, usePlanSave } from '../components/PlanPreview';
-import { PlanItem, label, moveTo } from '../lib/schedule';
+import { PlanItem, label, moveTo, setDateOnly } from '../lib/schedule';
 import { DateInput } from '../components/DateInput';
 import { loadExcel, saveWorkbook } from '../lib/download';
 import { buildWeek } from '../lib/excel';
@@ -28,7 +28,7 @@ export default function Week() {
     const idx = plan.findIndex((x) => x.id === s.id);
     if (idx < 0) return;
     setOpen(null);
-    setPending({ animalId: s.animal_id, title: `Move ${name(s.animal_id)} ${label(s as any)} to ${fmt(date)}`, before: plan, after: moveTo(plan, idx, date) });
+    setPending({ animalId: s.animal_id, title: `Move ${name(s.animal_id)} ${label(s as any)} to ${fmt(date)}`, before: plan, after: moveTo(plan, idx, date), alone: setDateOnly(plan, idx, date) });
   };
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(start, i)), [start]);
   const now = today();

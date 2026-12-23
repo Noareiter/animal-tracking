@@ -124,3 +124,13 @@ svg text { font-family: inherit; }
 .picklist label { white-space: nowrap; }
 .board td.drop { outline: 2px dashed var(--accent); outline-offset: -3px; background: #eef3ff; }
 .cell[draggable='true'] { cursor: grab; }
+
+details.fold { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }
+details.fold > summary { cursor: pointer; padding: 9px 12px; font-weight: 600; user-select: none; }
+details.fold > summary .muted { font-weight: 400; margin-left: 6px; }
+details.fold[open] > summary { border-bottom: 1px solid var(--line); }
+details.fold.inner { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; }
+details.fold.inner:last-child { border-bottom: 0; }
+details.fold.inner > summary { font-weight: 400; padding: 7px 12px 7px 20px; }
+details.fold.inner table { margin-left: 20px; width: calc(100% - 20px); }
+details.fold > p { padding: 0 12px; }

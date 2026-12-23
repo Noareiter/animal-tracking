@@ -56,6 +56,7 @@ export default function Week() {
         <button onClick={() => setStart(addDays(start, 7))}>Next →</button>
         <button onClick={async () => saveWorkbook(buildWeek(await loadExcel(), db, start), `week_${start}.xlsx`)}>Export week</button>
       </div>
+      <OpenAnalyses />
       <div className="scroll">
         <table className="board">
           <thead>
@@ -145,6 +146,77 @@ export default function Week() {
         />
       )}
     </div>
+  );
+}
+
+/** Every analysis still to do, across all animals, folded away until opened. */
+function OpenAnalyses() {
+  const { db, apply, user } = useStore();
+  const groups = useMemo(() => {
+    const sessions = new Map(db.sessions.map((s) => [s.id, s]));
+    const byAnimal = new Map<string, { session: Row; checks: Row[] }[]>();
+    for (const c of db.checks) {
+      if (c.done || c.removed) continue;
+      const s = sessions.get(c.session_id);
+      if (!s) continue;
+      const list = byAnimal.get(s.animal_id) ?? [];
+      let item = list.find((x) => x.session.id === s.id);
+      if (!item) list.push((item = { session: s, checks: [] }));
+      item.checks.push(c);
+      byAnimal.set(s.animal_id, list);
+    }
+    const regions = (db.regions ?? []).filter((r) => r.sampling_done && !r.spinetrack_done);
+    const ids = [...new Set([...byAnimal.keys(), ...regions.map((r) => r.animal_id as string)])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return ids.map((id) => ({
+      id,
+      name: db.animals.find((a) => a.id === id)?.name ?? id,
+      items: (byAnimal.get(id) ?? []).sort((a, b) => a.session.date.localeCompare(b.session.date)),
+      regions: regions.filter((r) => r.animal_id === id),
+    }));
+  }, [db.checks, db.sessions, db.regions, db.animals]);
+  const total = groups.reduce((n, g) => n + g.items.reduce((m, i) => m + i.checks.length, 0) + g.regions.length, 0);
+  const stamp = () => ({ by: user || 'unknown', at: new Date().toISOString() });
+  const tick = (c: Row) => apply([{ op: 'update', table: 'checks', id: c.id, patch: { done: true, done_by: stamp().by, done_at: stamp().at } }]);
+  const tickRegion = (r: Row) => apply([{ op: 'update', table: 'regions', id: r.id, patch: { spinetrack_done: true, spinetrack_by: stamp().by, spinetrack_at: stamp().at } }]);
+
+  return (
+    <details className="fold">
+      <summary>Open analyses <span className="pill">{total}</span> <span className="muted">{groups.length} animals</span></summary>
+      {total === 0 ? (
+        <p className="muted">Nothing waiting.</p>
+      ) : (
+        groups.map((g) => (
+          <details key={g.id} className="fold inner">
+            <summary>
+              <Link to={`/animals/${g.id}`}><b>{g.name}</b></Link>{' '}
+              <span className="pill">{g.items.reduce((m, i) => m + i.checks.length, 0) + g.regions.length}</span>
+            </summary>
+            <table>
+              <tbody>
+                {g.items.map(({ session: s, checks }) => (
+                  <tr key={s.id}>
+                    <td style={{ whiteSpace: 'nowrap', width: 90 }}>{fmt(s.date)}</td>
+                    <td style={{ width: 230 }}><span className={'pill ' + phaseClass(s.phase)}>{label(s as any)}</span></td>
+                    <td className="checks">
+                      {checks.map((c) => (
+                        <label key={c.id}><input type="checkbox" checked={false} onChange={() => tick(c)} /> {c.name}</label>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+                {g.regions.map((r) => (
+                  <tr key={r.id}>
+                    <td />
+                    <td dir="auto">Region: {r.name}</td>
+                    <td className="checks"><label><input type="checkbox" checked={false} onChange={() => tickRegion(r)} /> SpineTrack over time</label></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        ))
+      )}
+    </details>
   );
 }
 

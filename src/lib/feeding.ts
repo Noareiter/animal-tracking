@@ -1,11 +1,12 @@
 // The weekend feeding form (the facility's "animal care request" sheet) as a
-// Word file, filled from the daily food amounts on the cages page.
+// PDF, filled from the daily food amounts on the cages page.
 //
 // The file is made from a template: the lab's blank form, holding the printed
 // header and the column titles only. The template and everything about one
 // lab (its name, where the room is, who to call) are kept in the database,
 // never in the code.
 import { addDays, weekday } from './dates';
+import { pageHtml } from './formPage';
 import { Row } from './ops';
 
 export interface Box { key: string; grams: number[]; word: string; color: string }
@@ -143,15 +144,27 @@ export function fillFooter(templateXml: string, d: FormDetails): string {
   return templateXml.slice(0, open) + (ps.join('') || '<w:p><w:pPr><w:pStyle w:val="Footer"/></w:pPr></w:p>') + '</w:ftr>';
 }
 
-/** The finished Word file. `template` is the bytes of the template file. */
-export async function feedingDocx(template: ArrayBuffer | Uint8Array, rows: FeedingRow[], d: FormDetails, dates: string[]): Promise<Uint8Array> {
+/** How many lines fit on one page under the header and the title rows. */
+export const LINES_PER_PAGE = 6;
+
+/** The parts of the blank form the page is drawn from. */
+export async function templateParts(template: ArrayBuffer | Uint8Array): Promise<{ header: string; document: string; footer: string }> {
   const { default: JSZip } = await import('jszip');
   const zip = await JSZip.loadAsync(template);
-  const doc = zip.file('word/document.xml'), foot = zip.file('word/footer1.xml');
+  const doc = zip.file('word/document.xml'), foot = zip.file('word/footer1.xml'), head = zip.file('word/header1.xml');
   if (!doc || !foot) throw new Error('The form template is not the expected file.');
-  zip.file('word/document.xml', fillDocument(await doc.async('string'), rows, d, dates));
-  zip.file('word/footer1.xml', fillFooter(await foot.async('string'), d));
-  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  return { header: head ? await head.async('string') : '', document: await doc.async('string'), footer: await foot.async('string') };
 }
 
-export const formFileName = (dates: string[]) => `האכלה ${dates.map(formDate).join(' + ')}.docx`;
+/** The filled form, one HTML page for every LINES_PER_PAGE lines. */
+export async function formPages(template: ArrayBuffer | Uint8Array, rows: FeedingRow[], d: FormDetails, dates: string[]): Promise<string[]> {
+  const parts = await templateParts(template);
+  const footer = fillFooter(parts.footer, d);
+  const pages: string[] = [];
+  for (let i = 0; i < rows.length; i += LINES_PER_PAGE) {
+    pages.push(pageHtml(parts.header, fillDocument(parts.document, rows.slice(i, i + LINES_PER_PAGE), d, dates), footer));
+  }
+  return pages;
+}
+
+export const formFileName = (dates: string[]) => `האכלה ${dates.map(formDate).join(' + ')}.pdf`;

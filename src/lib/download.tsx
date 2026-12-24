@@ -4,7 +4,8 @@ import type ExcelJS from 'exceljs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CHART_H, CHART_W, WeightChart } from '../components/WeightChart';
 import type { ChartMaker } from './excel';
-import { FeedingRow, FormDetails, feedingDocx, formFileName } from './feeding';
+import { FeedingRow, FormDetails, formFileName, formPages } from './feeding';
+import { PAGE_CSS, PAGE_H, PAGE_W } from './formPage';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -19,12 +20,26 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-/** The weekend feeding form, made from the lab's blank form. */
+/** The weekend feeding form as a PDF: each page is drawn in the browser and stored as a picture. */
 export async function saveFeedingForm(template: Uint8Array, rows: FeedingRow[], details: FormDetails, dates: string[]) {
-  const bytes = await feedingDocx(template, rows, details, dates);
-  save(new Blob([bytes as BlobPart], { type: DOCX }), formFileName(dates));
+  const pages = await formPages(template, rows, details, dates);
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-20000px;top:0';
+  holder.innerHTML = `<style>${PAGE_CSS}</style>${pages.join('')}`;
+  document.body.appendChild(holder);
+  try {
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter', compress: true });
+    const sheets = [...holder.querySelectorAll<HTMLElement>('.form-page')];
+    for (const [i, sheet] of sheets.entries()) {
+      const canvas = await html2canvas(sheet, { scale: 2.5, backgroundColor: '#ffffff', width: PAGE_W, height: PAGE_H, logging: false });
+      if (i) pdf.addPage('letter', 'landscape');
+      pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 792, 612, undefined, 'FAST');
+    }
+    pdf.save(formFileName(dates));
+  } finally {
+    holder.remove();
+  }
 }
 
 export async function saveWorkbook(wb: ExcelJS.Workbook, name: string) {

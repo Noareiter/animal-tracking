@@ -114,7 +114,7 @@ export default function Cages() {
           </>
         )}
         {formErr && <p className="error">{formErr}</p>}
-        <p className="muted">A Word file like the one sent to the facility: one line for each cage, {plan.rows.length} {plan.rows.length === 1 ? 'line' : 'lines'} now. Animals on free food are not listed.</p>
+        <p className="muted">A PDF like the form sent to the facility: one line for each cage, {plan.rows.length} {plan.rows.length === 1 ? 'line' : 'lines'} now. Animals on free food are not listed.</p>
         <details className="fold inner" open={missing}>
           <summary>Lab details on the form{missing && <span className="error"> · some are empty</span>}</summary>
           <div className="formdetails">

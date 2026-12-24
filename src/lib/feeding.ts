@@ -25,31 +25,38 @@ export interface FeedingPlan {
   rows: FeedingRow[];
   /** animals whose amount matches no box; the form is not made while any exist */
   problems: { name: string; grams: number }[];
+  /** cages whose animals get pieces from different boxes: a typing mistake, the form is not made */
+  mixed: string[];
 }
 
 const byNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
 
 /**
- * One line for each cage and box colour. Only animals with a daily amount are
- * named; cage mates on free food still count in "animals in cage".
+ * One line for each cage. Only animals with a daily amount are named; cage
+ * mates on free food still count in "animals in cage". A cage never has two
+ * box colours, so one that does is reported instead of written.
  */
 export function feedingPlan(housed: Row[]): FeedingPlan {
   const rows: FeedingRow[] = [];
   const problems: FeedingPlan['problems'] = [];
+  const mixed: string[] = [];
   const cages = [...new Set(housed.map((a) => String(a.cage_id)))].sort(byNumber);
   for (const cage of cages) {
     const mates = housed.filter((a) => String(a.cage_id) === cage);
+    const lines: FeedingRow[] = [];
     for (const box of BOXES) {
       const names = mates.filter((a) => typeof a.food_per_day === 'number' && a.food_per_day > 0 && boxFor(a.food_per_day) === box)
         .map((a) => String(a.name)).sort(byNumber);
-      if (names.length) rows.push({ cage, names, inCage: mates.length, box });
+      if (names.length) lines.push({ cage, names, inCage: mates.length, box });
     }
+    if (lines.length > 1) mixed.push(cage);
+    else rows.push(...lines);
     for (const a of mates) {
       if (typeof a.food_per_day === 'number' && a.food_per_day > 0 && !boxFor(a.food_per_day)) problems.push({ name: String(a.name), grams: a.food_per_day });
     }
   }
   problems.sort((a, b) => byNumber(a.name, b.name));
-  return { rows, problems };
+  return { rows, problems, mixed };
 }
 
 export type Weekend = 'fri' | 'sat' | 'both';

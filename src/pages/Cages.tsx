@@ -97,6 +97,10 @@ export default function Cages() {
           <p className="error" style={{ marginTop: 0 }}>
             No box colour for {plan.problems.map((p) => `${p.name} (${p.grams} g)`).join(', ')}. Red is 2.5 or 2.65 g, green 2.8 g, blue 3 g. Fix the amount in the cage below, then make the form.
           </p>
+        ) : plan.mixed.length > 0 ? (
+          <p className="error" style={{ marginTop: 0 }}>
+            {plan.mixed.map((c) => `Cage ${c}`).join(', ')}: the animals have amounts from two different boxes. A cage gets one colour. Fix the amounts in the cage below, then make the form.
+          </p>
         ) : plan.rows.length === 0 ? (
           <p className="muted" style={{ marginTop: 0 }}>No housed animal has a daily amount, so there is nothing to put in the form.</p>
         ) : !hasTemplate ? (
@@ -110,7 +114,7 @@ export default function Cages() {
           </>
         )}
         {formErr && <p className="error">{formErr}</p>}
-        <p className="muted">A Word file like the one sent to the facility: one line for each cage and box colour, {plan.rows.length} {plan.rows.length === 1 ? 'line' : 'lines'} now. Animals on free food are not listed.</p>
+        <p className="muted">A Word file like the one sent to the facility: one line for each cage, {plan.rows.length} {plan.rows.length === 1 ? 'line' : 'lines'} now. Animals on free food are not listed.</p>
         <details className="fold inner" open={missing}>
           <summary>Lab details on the form{missing && <span className="error"> · some are empty</span>}</summary>
           <div className="formdetails">

@@ -14,22 +14,28 @@ describe('feeding form', () => {
     expect(boxFor(2.7)).toBeNull();
   });
 
-  it('makes one line per cage and colour, naming only animals with an amount', () => {
+  it('makes one line per cage, naming only animals with an amount', () => {
     const p = feedingPlan([
       a('GP17', '10', 2.65),
-      a('GP20', '2', 2.65), a('GP21', '2', 3),
+      a('GP20', '2', 2.65), a('GP21', '2', 2.65),
       a('GP22', '3', 2.65), a('GP23', '3', 2.5),
       a('GP24', '4', 2.8), a('GP25', '4', null),
       a('GP26', '5'), a('GP27', '5', 0),
     ]);
     expect(p.problems).toEqual([]);
+    expect(p.mixed).toEqual([]);
     expect(p.rows.map((r) => [r.cage, r.names.join(' '), r.inCage, r.box.key])).toEqual([
-      ['2', 'GP20', 2, 'red'],
-      ['2', 'GP21', 2, 'blue'],
+      ['2', 'GP20 GP21', 2, 'red'],
       ['3', 'GP22 GP23', 2, 'red'],
       ['4', 'GP24', 2, 'green'],
       ['10', 'GP17', 1, 'red'],
     ]);
+  });
+
+  it('reports a cage with two box colours instead of writing it', () => {
+    const p = feedingPlan([a('GP20', '2', 2.65), a('GP21', '2', 3), a('GP17', '3', 2.65)]);
+    expect(p.mixed).toEqual(['2']);
+    expect(p.rows.map((r) => r.names)).toEqual([['GP17']]);
   });
 
   it('reports an amount that has no box instead of guessing', () => {

@@ -4,6 +4,7 @@ import type ExcelJS from 'exceljs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CHART_H, CHART_W, WeightChart } from '../components/WeightChart';
 import type { ChartMaker } from './excel';
+import { FeedingRow, FormDetails, feedingDocx, formFileName } from './feeding';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -16,6 +17,14 @@ function save(blob: Blob, name: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** The weekend feeding form, made from the lab's blank form. */
+export async function saveFeedingForm(template: Uint8Array, rows: FeedingRow[], details: FormDetails, dates: string[]) {
+  const bytes = await feedingDocx(template, rows, details, dates);
+  save(new Blob([bytes as BlobPart], { type: DOCX }), formFileName(dates));
 }
 
 export async function saveWorkbook(wb: ExcelJS.Workbook, name: string) {
